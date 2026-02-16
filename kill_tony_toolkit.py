@@ -60,18 +60,29 @@ def connect_db(sqlite_file=None):
 
 
 def db_execute(cursor, sql, params=()):
-    """Execute SQL with correct parameter style for the active DB.
+    """Execute SQL with correct parameter style and syntax for the active DB.
 
-    - For sqlite3 uses `?` placeholders.
-    - For psycopg2 replaces `?` with `%s` before executing.
+    - For sqlite3:
+        - Uses `?` placeholders.
+        - Converts `INSERT INTO ... ON CONFLICT (...) DO NOTHING` to `INSERT OR IGNORE INTO ...`
+    - For psycopg2:
+        - Replaces `?` with `%s`.
     """
     # detect sqlite connection
+    is_sqlite = False
     try:
         if isinstance(cursor.connection, sqlite3.Connection):
-            return cursor.execute(sql, params)
+            is_sqlite = True
     except Exception:
-        # If attribute access fails, fall back to psycopg2 style
         pass
+
+    if is_sqlite:
+        # Convert Postgres-style upsert to SQLite-style
+        if "ON CONFLICT" in sql and "DO NOTHING" in sql:
+            sql = sql.replace("INSERT INTO", "INSERT OR IGNORE INTO")
+            # Remove the ON CONFLICT clause
+            sql = re.sub(r"ON CONFLICT\s*\(.*?\)\s*DO NOTHING", "", sql, flags=re.IGNORECASE).strip()
+        return cursor.execute(sql, params)
 
     # assume psycopg2: convert ? -> %s
     sql_converted = sql.replace('?', '%s')
@@ -101,18 +112,11 @@ def load_locations(conn, csv_file='kill_tony_database/Locations.csv'):
     with open(csv_file, 'r', encoding='utf-8') as f:
         reader = csv.DictReader(f)
         for row in reader:
-            # Use DB-specific upsert/ignore syntax
-            if isinstance(conn, sqlite3.Connection):
-                sql = """
-                INSERT OR IGNORE INTO Locations (location_id, city, state_region, country)
-                VALUES (?, ?, ?, ?)
-                """
-            else:
-                sql = """
-                INSERT INTO Locations (location_id, city, state_region, country)
-                VALUES (%s, %s, %s, %s)
-                ON CONFLICT (location_id) DO NOTHING
-                """
+            sql = """
+            INSERT INTO Locations (location_id, city, state_region, country)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT (location_id) DO NOTHING
+            """
             db_execute(cursor, sql, (row['location_id'], row['city'], row['state_region'], row['country']))
     conn.commit()
     print(f"✓ Loaded locations")
@@ -123,17 +127,11 @@ def load_venues(conn, csv_file='kill_tony_database/Venues.csv'):
     with open(csv_file, 'r', encoding='utf-8') as f:
         reader = csv.DictReader(f)
         for row in reader:
-            if isinstance(conn, sqlite3.Connection):
-                sql = """
-                INSERT OR IGNORE INTO Venues (venue_id, venue_name, location_id, address, notes)
-                VALUES (?, ?, ?, ?, ?)
-                """
-            else:
-                sql = """
-                INSERT INTO Venues (venue_id, venue_name, location_id, address, notes)
-                VALUES (%s, %s, %s, %s, %s)
-                ON CONFLICT (venue_id) DO NOTHING
-                """
+            sql = """
+            INSERT INTO Venues (venue_id, venue_name, location_id, address, notes)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT (venue_id) DO NOTHING
+            """
             db_execute(cursor, sql, (row['venue_id'], row['venue_name'], row['location_id'], 
                  row['address'], row['notes']))
     conn.commit()
