@@ -51,6 +51,9 @@ def connect_db(sqlite_file=None):
         import psycopg2
         conn = psycopg2.connect(**DB_PARAMS)
         return conn
+    except ImportError:
+        print("Error: 'psycopg2' not installed. Use --sqlite (default) or install it for Postgres support.")
+        return None
     except Exception as e:
         print(f"Error connecting to Postgres database: {e}")
         return None
@@ -511,17 +514,22 @@ def main():
         print("Usage:")
         print("  python kill_tony_toolkit.py load     # Load data into database")
         print("  python kill_tony_toolkit.py scrape   # Scrape episode data")
+        print("Options:")
+        print(f"  --sqlite [path]  Use SQLite (default: {SQLITE_DB_FILE})")
+        print("  --postgres       Use PostgreSQL")
         sys.exit(1)
 
     command = sys.argv[1].lower()
-    # Optional: pass --sqlite [path] anywhere in args to use SQLite
-    sqlite_file = None
-    if '--sqlite' in sys.argv:
+    
+    # Default to SQLite
+    sqlite_file = SQLITE_DB_FILE
+    
+    if '--postgres' in sys.argv:
+        sqlite_file = None
+    elif '--sqlite' in sys.argv:
         idx = sys.argv.index('--sqlite')
         if idx + 1 < len(sys.argv) and not sys.argv[idx + 1].startswith('--'):
             sqlite_file = sys.argv[idx + 1]
-        else:
-            sqlite_file = SQLITE_DB_FILE
 
     if command == 'load':
         run_loader(sqlite_file)
