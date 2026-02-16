@@ -60,20 +60,13 @@ def connect_db(sqlite_file=None):
 
 
 def db_execute(cursor, sql, params=()):
-    """Execute SQL with correct parameter style and syntax for the active DB.
-
-    - For sqlite3:
-        - Uses `?` placeholders.
-        - Converts `INSERT INTO ... ON CONFLICT (...) DO NOTHING` to `INSERT OR IGNORE INTO ...`
-    - For psycopg2:
-        - Replaces `?` with `%s`.
-    """
+    """Execute SQL with correct parameter style and syntax for the active DB."""
     # detect sqlite connection
     is_sqlite = False
     try:
-        # Check by class name to be more robust across different environments/wrappers
-        conn_type = type(cursor.connection).__name__.lower()
-        if 'sqlite' in conn_type:
+        # Get full string representation of the connection type
+        conn_str = str(type(cursor.connection)).lower()
+        if 'sqlite' in conn_str:
             is_sqlite = True
     except Exception:
         pass
@@ -86,7 +79,7 @@ def db_execute(cursor, sql, params=()):
             sql = re.sub(r"ON CONFLICT\s*\(.*?\)\s*DO NOTHING", "", sql, flags=re.IGNORECASE).strip()
         return cursor.execute(sql, params)
 
-    # assume psycopg2: convert ? -> %s
+    # If NOT sqlite, we assume Postgres (psycopg2) which expects %s
     sql_converted = sql.replace('?', '%s')
     return cursor.execute(sql_converted, params)
 
