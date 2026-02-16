@@ -146,12 +146,14 @@ def load_people(conn, csv_file='kill_tony_database/People.csv'):
                 """
                 INSERT INTO Persons (full_name, stage_name, primary_role, is_active)
                 VALUES (?, ?, ?, ?)
+                ON CONFLICT (full_name) DO NOTHING
                 """,
                 (row['full_name'], row['stage_name'], row['primary_role'], 
                  1 if row['is_active'] == 'True' else 0)
             )
-            # DB-agnostic way to get last inserted id
-            person_id = get_last_id(cursor)
+            # Fetch the ID (whether new or existing)
+            db_execute(cursor, "SELECT person_id FROM Persons WHERE full_name = ?", (row['full_name'],))
+            person_id = cursor.fetchone()[0]
             person_map[row['full_name']] = person_id
 
             # Add badges
@@ -164,8 +166,13 @@ def load_people(conn, csv_file='kill_tony_database/People.csv'):
                     SELECT ?, badge_id, {now_expr}
                     FROM PersonBadges
                     WHERE badge_name = ?
+                    AND NOT EXISTS (
+                        SELECT 1 FROM PersonBadgesMap pbm
+                        JOIN PersonBadges pb ON pbm.badge_id = pb.badge_id
+                        WHERE pbm.person_id = ? AND pb.badge_name = ?
+                    )
                     """
-                db_execute(cursor, sql, (person_id, badge_name))
+                db_execute(cursor, sql, (person_id, badge_name, person_id, badge_name))
 
     conn.commit()
     print(f"✓ Loaded {len(person_map)} people with badges")
@@ -197,11 +204,14 @@ def load_episodes(conn, person_map, csv_file='kill_tony_database/Episodes.csv'):
                 INSERT INTO Episodes (episode_number, title, release_date, record_date, 
                                      location_id, venue_id)
                 VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT (episode_number) DO NOTHING
                 """,
                 (row['episode_number'], row['title'], release_date, record_date,
                  location_id, venue_id)
             )
-            episode_id = get_last_id(cursor)
+            # Fetch the ID (whether new or existing)
+            db_execute(cursor, "SELECT episode_id FROM Episodes WHERE episode_number = ?", (row['episode_number'],))
+            episode_id = cursor.fetchone()[0]
             episode_map[int(row['episode_number'])] = episode_id
 
             # Add guests
@@ -224,6 +234,7 @@ def load_episodes(conn, person_map, csv_file='kill_tony_database/Episodes.csv'):
                         INSERT INTO EpisodeParticipants 
                         (episode_id, person_id, episode_role_id, billing_order, is_panel)
                         VALUES (?, ?, ?, ?, ?)
+                        ON CONFLICT (episode_id, person_id) DO NOTHING
                         """,
                         (episode_id, person_id, role_id, idx, 1)
                     )
@@ -269,6 +280,7 @@ def load_special_events(conn, episode_map, person_map, csv_file='kill_tony_datab
                 INSERT INTO SpecialEvents 
                 (episode_id, person_id, special_event_type_id, timecode, description)
                 VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT (episode_id, person_id, special_event_type_id, timecode) DO NOTHING
                 """,
                 (episode_id, person_id, event_type_id, timecode_seconds, row['description'])
             )
