@@ -441,19 +441,41 @@ import os
 
 # ... existing imports ...
 
+def merge_episodes(primary_episodes, secondary_episodes):
+    """Merge episode lists, prioritizing primary source and deduplicating."""
+    merged = []
+    seen_numbers = set()
+    
+    # Process primary source first
+    for ep in primary_episodes:
+        ep_num = ep.get('episode_number')
+        if ep_num is not None and ep_num not in seen_numbers:
+            merged.append(ep)
+            seen_numbers.add(ep_num)
+            
+    # Process secondary source
+    for ep in secondary_episodes:
+        ep_num = ep.get('episode_number')
+        if ep_num is not None and ep_num not in seen_numbers:
+            merged.append(ep)
+            seen_numbers.add(ep_num)
+            
+    # Sort by episode number descending
+    merged.sort(key=lambda x: x.get('episode_number') or 0, reverse=True)
+    return merged
+
 def run_scraper():
     """Main scraper function"""
     print("Kill Tony Episode Scraper")
     print("=" * 50)
     print()
 
-    all_episodes = []
-
     # 1. Scrape from killtonydb.com (Robust Source)
     kt_episodes = scrape_killtonydb()
-    all_episodes.extend(kt_episodes)
 
     # 2. Scrape from YouTube (Optional/Fallback)
+    yt_episodes = []
+    
     # Check environment variable first
     api_key = os.environ.get('YOUTUBE_API_KEY')
     
@@ -465,13 +487,11 @@ def run_scraper():
     if api_key:
         print("Scraping YouTube channel...")
         yt_episodes = scrape_youtube_channel(api_key)
-        
-        # Merge - prefer killtonydb data if episode number matches
-        existing_nums = {e['episode_number'] for e in all_episodes if e['episode_number']}
-        for yt_ep in yt_episodes:
-            if yt_ep['episode_number'] not in existing_nums:
-                all_episodes.append(yt_ep)
-        
+    
+    # Merge and Deduplicate
+    all_episodes = merge_episodes(kt_episodes, yt_episodes)
+    
+    if yt_episodes:
         print(f"  Merged YouTube data. Total unique episodes: {len(all_episodes)}")
 
     print()
