@@ -5,7 +5,7 @@ This plan outlines the steps to scrape and catalog the high-level metadata for t
 ## Phase 1: Tooling Enhancement & Validation
 Focus on making the existing scraper more robust and capable of handling large-scale data fetching.
 
-- [ ] **Task: Enhance scraper to support full backlog pagination**
+- [x] **Task: Enhance scraper to support full backlog pagination** <!-- 3e6d3cf -->
     - [ ] **Write Tests:** Create tests to verify that the scraper can handle multiple pages of API results or a large single response without data loss.
     - [ ] **Implement Feature:** Update `scrape_killtonydb` in `kill_tony_toolkit.py` to ensure it fetches all available episodes from the API, not just a subset.
 - [ ] **Task: Implement data deduplication and merging logic**
