@@ -19,7 +19,7 @@ Execute the scrape and update the internal database.
 - [x] **Task: Run full-scale scrape and export** <!-- fbd9974 -->
     - [ ] **Write Tests:** Verify the integrity of the exported `scraped_episodes.csv` (correct number of columns, no empty critical fields).
     - [ ] **Implement Feature:** Run the scraper to collect all 700+ episode records.
-- [ ] **Task: Bulk load scraped data into SQLite**
+- [x] **Task: Bulk load scraped data into SQLite** <!-- 2a2e43c -->
     - [ ] **Write Tests:** Verify that the database load process correctly handles hundreds of new records without integrity violations.
     - [ ] **Implement Feature:** Use the toolkit to load the `scraped_episodes.csv` into `kill_tony.db`.
 - [ ] **Task: Conductor - User Manual Verification 'Phase 2: Mass Data Acquisition & Database Update' (Protocol in workflow.md)**
