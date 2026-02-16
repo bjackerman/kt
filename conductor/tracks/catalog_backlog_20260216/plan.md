@@ -16,7 +16,7 @@ Focus on making the existing scraper more robust and capable of handling large-s
 ## Phase 2: Mass Data Acquisition & Database Update
 Execute the scrape and update the internal database.
 
-- [ ] **Task: Run full-scale scrape and export**
+- [x] **Task: Run full-scale scrape and export** <!-- fbd9974 -->
     - [ ] **Write Tests:** Verify the integrity of the exported `scraped_episodes.csv` (correct number of columns, no empty critical fields).
     - [ ] **Implement Feature:** Run the scraper to collect all 700+ episode records.
 - [ ] **Task: Bulk load scraped data into SQLite**
