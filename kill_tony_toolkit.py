@@ -71,7 +71,9 @@ def db_execute(cursor, sql, params=()):
     # detect sqlite connection
     is_sqlite = False
     try:
-        if isinstance(cursor.connection, sqlite3.Connection):
+        # Check by class name to be more robust across different environments/wrappers
+        conn_type = type(cursor.connection).__name__.lower()
+        if 'sqlite' in conn_type:
             is_sqlite = True
     except Exception:
         pass
