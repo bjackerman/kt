@@ -179,35 +179,42 @@ def load_people(conn, csv_file='kill_tony_database/People.csv'):
     return person_map
 
 def load_episodes(conn, person_map, csv_file='kill_tony_database/Episodes.csv'):
-    """Load episodes and guests from CSV"""
+    """Load episodes and guests from CSV (supports manual and scraped formats)"""
     cursor = conn.cursor()
     episode_map = {}
+    
+    if not os.path.exists(csv_file):
+        print(f"  Warning: {csv_file} not found. Skipping episode load.")
+        return episode_map
 
     with open(csv_file, 'r', encoding='utf-8') as f:
         reader = csv.DictReader(f)
         for row in reader:
-            release_date = row['release_date'] if row['release_date'] else None
-            record_date = row['record_date'] if row['record_date'] else None
+            release_date = row.get('release_date') if row.get('release_date') else None
+            record_date = row.get('record_date') if row.get('record_date') else None
+            venue_name = row.get('venue')
 
-            # Get venue_id
-            db_execute(
-                cursor,
-                "SELECT venue_id, location_id FROM Venues WHERE venue_name = ?",
-                (row['venue'],)
-            )
-            result = cursor.fetchone()
-            venue_id, location_id = result if result else (None, None)
+            venue_id, location_id = (None, None)
+            if venue_name:
+                # Get venue_id
+                db_execute(
+                    cursor,
+                    "SELECT venue_id, location_id FROM Venues WHERE venue_name = ?",
+                    (venue_name,)
+                )
+                result = cursor.fetchone()
+                venue_id, location_id = result if result else (None, None)
 
             db_execute(
                 cursor,
                 """
                 INSERT INTO Episodes (episode_number, title, release_date, record_date, 
-                                     location_id, venue_id)
-                VALUES (?, ?, ?, ?, ?, ?)
+                                     location_id, venue_id, youtube_url, notes)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT (episode_number) DO NOTHING
                 """,
                 (row['episode_number'], row['title'], release_date, record_date,
-                 location_id, venue_id)
+                 location_id, venue_id, row.get('youtube_url'), row.get('description'))
             )
             # Fetch the ID (whether new or existing)
             db_execute(cursor, "SELECT episode_id FROM Episodes WHERE episode_number = ?", (row['episode_number'],))
@@ -215,7 +222,8 @@ def load_episodes(conn, person_map, csv_file='kill_tony_database/Episodes.csv'):
             episode_map[int(row['episode_number'])] = episode_id
 
             # Add guests
-            guests = row['guests'].split('|') if row['guests'] else []
+            guests_str = row.get('guests', '')
+            guests = guests_str.split('|') if guests_str else []
             for idx, guest_name in enumerate(guests, 1):
                 person_id = None
                 for full_name, pid in person_map.items():
@@ -240,7 +248,7 @@ def load_episodes(conn, person_map, csv_file='kill_tony_database/Episodes.csv'):
                     )
 
     conn.commit()
-    print(f"✓ Loaded {len(episode_map)} episodes with guests")
+    print(f"✓ Loaded {len(episode_map)} episodes from {csv_file}")
     return episode_map
 
 def load_special_events(conn, episode_map, person_map, csv_file='kill_tony_database/Special Events.csv'):
@@ -288,7 +296,7 @@ def load_special_events(conn, episode_map, person_map, csv_file='kill_tony_datab
     conn.commit()
     print(f"✓ Loaded special events")
 
-def run_loader(sqlite_file=None):
+def run_loader(sqlite_file=None, episodes_csv=None):
     """Main loader function"""
     print("Kill Tony Database Loader")
     print("=" * 50)
@@ -301,7 +309,13 @@ def run_loader(sqlite_file=None):
         load_locations(conn)
         load_venues(conn)
         person_map = load_people(conn)
-        episode_map = load_episodes(conn, person_map)
+        
+        # Load episodes from provided path or default
+        if episodes_csv:
+            episode_map = load_episodes(conn, person_map, csv_file=episodes_csv)
+        else:
+            episode_map = load_episodes(conn, person_map)
+            
         load_special_events(conn, episode_map, person_map)
 
         print("\n" + "=" * 50)
@@ -520,14 +534,16 @@ def main():
         print("  python kill_tony_toolkit.py load     # Load data into database")
         print("  python kill_tony_toolkit.py scrape   # Scrape episode data")
         print("Options:")
-        print(f"  --sqlite [path]  Use SQLite (default: {SQLITE_DB_FILE})")
-        print("  --postgres       Use PostgreSQL")
+        print(f"  --sqlite [path]    Use SQLite (default: {SQLITE_DB_FILE})")
+        print("  --postgres         Use PostgreSQL")
+        print("  --episodes [path]  Path to custom episodes CSV for loading")
         sys.exit(1)
 
     command = sys.argv[1].lower()
     
     # Default to SQLite
     sqlite_file = SQLITE_DB_FILE
+    episodes_csv = None
     
     if '--postgres' in sys.argv:
         sqlite_file = None
@@ -536,8 +552,13 @@ def main():
         if idx + 1 < len(sys.argv) and not sys.argv[idx + 1].startswith('--'):
             sqlite_file = sys.argv[idx + 1]
 
+    if '--episodes' in sys.argv:
+        idx = sys.argv.index('--episodes')
+        if idx + 1 < len(sys.argv) and not sys.argv[idx + 1].startswith('--'):
+            episodes_csv = sys.argv[idx + 1]
+
     if command == 'load':
-        run_loader(sqlite_file)
+        run_loader(sqlite_file, episodes_csv)
     elif command == 'scrape':
         run_scraper()
     else:
