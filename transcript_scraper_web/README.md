@@ -57,3 +57,9 @@ Expected success response:
 ```json
 {"status":"ok"}
 ```
+Python backend routes:
+
+- `POST /scrape/start`
+- `GET /scrape/status`
+- `POST /scrape/commit`
+- `POST /datastore/query`
