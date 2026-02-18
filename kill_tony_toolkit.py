@@ -9,14 +9,21 @@ Usage:
 
 import sys
 import sqlite3
-import requests
-from bs4 import BeautifulSoup
-import pandas as pd
-import json
 import csv
 import time
-from datetime import datetime
 import re
+import os
+
+
+
+class _RequestsProxy:
+    @staticmethod
+    def get(*args, **kwargs):
+        import requests as _requests
+        return _requests.get(*args, **kwargs)
+
+
+requests = _RequestsProxy()
 
 # ============================================
 # DATABASE CONFIGURATION
@@ -296,6 +303,76 @@ def load_special_events(conn, episode_map, person_map, csv_file='kill_tony_datab
     conn.commit()
     print(f"✓ Loaded special events")
 
+
+
+def load_ratetony_episodes(conn, csv_file='ratetony_episodes.csv'):
+    """Load RateTony episode source map and upsert episodes when episode_number exists."""
+    cursor = conn.cursor()
+    if not os.path.exists(csv_file):
+        print(f"  Warning: {csv_file} not found. Skipping RateTony episodes load.")
+        return {}
+
+    episode_map = {}
+    with open(csv_file, 'r', encoding='utf-8') as f:
+        reader = csv.DictReader(f)
+        for row in reader:
+            ep_num = row.get('episode_number')
+            episode_id = None
+            if ep_num:
+                try:
+                    ep_num = int(ep_num)
+                    db_execute(
+                        cursor,
+                        """
+                        INSERT INTO Episodes (episode_number, title, release_date, youtube_url, notes)
+                        VALUES (?, ?, NULL, ?, ?)
+                        ON CONFLICT (episode_number) DO NOTHING
+                        """,
+                        (ep_num, row.get('title'), row.get('youtube_url'), row.get('description'))
+                    )
+                    db_execute(cursor, "SELECT episode_id FROM Episodes WHERE episode_number = ?", (ep_num,))
+                    found = cursor.fetchone()
+                    episode_id = found[0] if found else None
+                except ValueError:
+                    ep_num = None
+
+            db_execute(
+                cursor,
+                """
+                INSERT INTO RateTonyEpisodeMap
+                (ratetony_episode_id, episode_id, slug, canonical_url, sitemap_lastmod,
+                 title, description, youtube_url, scraped_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP), CURRENT_TIMESTAMP)
+                ON CONFLICT (ratetony_episode_id) DO UPDATE SET
+                    episode_id = excluded.episode_id,
+                    slug = excluded.slug,
+                    canonical_url = excluded.canonical_url,
+                    sitemap_lastmod = excluded.sitemap_lastmod,
+                    title = excluded.title,
+                    description = excluded.description,
+                    youtube_url = excluded.youtube_url,
+                    updated_at = CURRENT_TIMESTAMP
+                """,
+                (
+                    row.get('ratetony_episode_id'),
+                    episode_id,
+                    row.get('slug'),
+                    row.get('canonical_url'),
+                    row.get('sitemap_lastmod'),
+                    row.get('title'),
+                    row.get('description'),
+                    row.get('youtube_url'),
+                    row.get('scraped_at'),
+                )
+            )
+            if row.get('ratetony_episode_id'):
+                episode_map[row['ratetony_episode_id']] = episode_id
+
+    conn.commit()
+    print(f"✓ Loaded {len(episode_map)} RateTony episodes from {csv_file}")
+    return episode_map
+
+
 def run_loader(sqlite_file=None, episodes_csv=None):
     """Main loader function"""
     print("Kill Tony Database Loader")
@@ -317,6 +394,9 @@ def run_loader(sqlite_file=None, episodes_csv=None):
             episode_map = load_episodes(conn, person_map)
             
         load_special_events(conn, episode_map, person_map)
+
+        # Optional RateTony episode metadata enrichment
+        load_ratetony_episodes(conn)
 
         print("\n" + "=" * 50)
         print("✓ All data loaded successfully!")
@@ -459,9 +539,6 @@ def scrape_killtonydb():
     print(f"\n  Found {len(episodes)} episodes from killtonydb.com")
     return episodes
 
-import os
-
-# ... existing imports ...
 
 def merge_episodes(primary_episodes, secondary_episodes):
     """Merge episode lists, prioritizing primary source and deduplicating."""
@@ -533,6 +610,7 @@ def main():
         print("Usage:")
         print("  python kill_tony_toolkit.py load     # Load data into database")
         print("  python kill_tony_toolkit.py scrape   # Scrape episode data")
+        print("  python kill_tony_toolkit.py ratetony-scrape  # Scrape RateTony episode metadata")
         print("Options:")
         print(f"  --sqlite [path]    Use SQLite (default: {SQLITE_DB_FILE})")
         print("  --postgres         Use PostgreSQL")
@@ -561,9 +639,17 @@ def main():
         run_loader(sqlite_file, episodes_csv)
     elif command == 'scrape':
         run_scraper()
+    elif command == 'ratetony-scrape':
+        from ratetony_scraper import scrape_ratetony_episodes, export_rows
+        episodes = scrape_ratetony_episodes()
+        export_rows(episodes, 'ratetony_episodes.csv', [
+            'ratetony_episode_id', 'slug', 'canonical_url', 'sitemap_lastmod',
+            'episode_number', 'title', 'description', 'youtube_url', 'scraped_at'
+        ])
+        print(f"✓ Episodes: {len(episodes)}")
     else:
         print(f"Unknown command: {command}")
-        print("Valid commands: load, scrape")
+        print("Valid commands: load, scrape, ratetony-scrape")
         sys.exit(1)
 
 if __name__ == '__main__':
