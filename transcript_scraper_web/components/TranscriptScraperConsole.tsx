@@ -52,6 +52,20 @@ const theme = createTheme({
 
 const initialProgress: ProgressState = { done: 0, total: 0 };
 
+async function readErrorMessage(response: Response, fallback: string): Promise<string> {
+  try {
+    const contentType = response.headers.get('content-type') ?? '';
+    if (contentType.includes('application/json')) {
+      const payload = (await response.json()) as { error?: string; detail?: string };
+      return payload.error ?? payload.detail ?? fallback;
+    }
+    const raw = (await response.text()).trim();
+    return raw || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 function safeCsv(rows: TranscriptRow[]) {
   if (rows.length === 0) return '';
   const columns = Object.keys(rows[0]) as (keyof TranscriptRow)[];
@@ -100,13 +114,18 @@ export default function TranscriptScraperConsole() {
       });
 
       if (!response.ok) {
-        throw new Error('Unable to start scrape. Confirm API routes are wired to your Python backend.');
+        const message = await readErrorMessage(
+          response,
+          'Unable to start scrape. Confirm API routes are wired to your Python backend.',
+        );
+        throw new Error(message);
       }
 
       const interval = setInterval(async () => {
         const statusResponse = await fetch('/api/scrape/status');
         if (!statusResponse.ok) {
-          setLastError('Could not fetch scrape status.');
+          const message = await readErrorMessage(statusResponse, 'Could not fetch scrape status.');
+          setLastError(message);
           setRunning(false);
           clearInterval(interval);
           return;
@@ -142,7 +161,8 @@ export default function TranscriptScraperConsole() {
     });
 
     if (!response.ok) {
-      setLastError('Commit failed. Check backend route implementation.');
+      const message = await readErrorMessage(response, 'Commit failed. Check backend route implementation.');
+      setLastError(message);
       return;
     }
 
@@ -158,7 +178,8 @@ export default function TranscriptScraperConsole() {
     });
 
     if (!response.ok) {
-      setLastError('Datastore query failed.');
+      const message = await readErrorMessage(response, 'Datastore query failed.');
+      setLastError(message);
       return;
     }
 

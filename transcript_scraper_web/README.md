@@ -34,7 +34,29 @@ The UI calls Next.js routes that proxy to the Python backend endpoints:
 - `GET /api/scrape/status`
 - `POST /api/scrape/commit`
 - `POST /api/datastore/query`
+- `GET /api/backend/health` (connectivity check to Python backend)
 
+Python backend routes:
+
+- `POST /scrape/start`
+- `GET /scrape/status`
+- `POST /scrape/commit`
+- `POST /datastore/query`
+
+
+### Quick API → Python backend route test
+
+With both services running, verify proxy connectivity:
+
+```bash
+curl -i http://127.0.0.1:3000/api/backend/health
+```
+
+Expected success response:
+
+```json
+{"status":"ok"}
+```
 Python backend routes:
 
 - `POST /scrape/start`
