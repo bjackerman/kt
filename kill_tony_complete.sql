@@ -167,6 +167,22 @@ CREATE TABLE EpisodeSponsors (
     ad_read_position VARCHAR(50)
 );
 
+-- RATETONY SOURCE MAP (EPISODE METADATA ONLY)
+CREATE TABLE RateTonyEpisodeMap (
+    ratetony_episode_id VARCHAR(64) PRIMARY KEY,
+    episode_id INTEGER REFERENCES Episodes(episode_id) ON DELETE SET NULL,
+    slug VARCHAR(300) NOT NULL,
+    canonical_url VARCHAR(500) UNIQUE NOT NULL,
+    sitemap_lastmod TIMESTAMP,
+    title VARCHAR(300),
+    description TEXT,
+    youtube_url VARCHAR(500),
+    scraped_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_ratetony_episode_number ON RateTonyEpisodeMap(episode_id);
+
 -- SEED DATA
 INSERT INTO PersonBadges (badge_name, badge_description) VALUES
     ('Host', 'Show host'),
