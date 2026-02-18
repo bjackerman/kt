@@ -16,13 +16,28 @@ npm install
 npm run dev
 ```
 
+Start the Python backend in another terminal from repo root:
+
+```bash
+pip install fastapi uvicorn youtube-transcript-api
+python transcript_scraper_api.py
+```
+
+The Next.js API routes proxy to `http://127.0.0.1:8001` by default.
+You can override this using `SCRAPER_BACKEND_URL`.
+
 ## API routes expected by the UI
 
-The current UI calls these endpoints and expects JSON responses:
+The UI calls Next.js routes that proxy to the Python backend endpoints:
 
 - `POST /api/scrape/start`
 - `GET /api/scrape/status`
 - `POST /api/scrape/commit`
 - `POST /api/datastore/query`
 
-Wire these routes to your Python scraping process (e.g., via FastAPI bridge or Next.js server actions that spawn Python).
+Python backend routes:
+
+- `POST /scrape/start`
+- `GET /scrape/status`
+- `POST /scrape/commit`
+- `POST /datastore/query`
